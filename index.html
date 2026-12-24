@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Year 8 English — Chọn bài Reading riêng lẻ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+  <script>
+    // BƯỚC 3: Thay link Google Apps Script của bạn vào đây (nếu chưa có, giữ nguyên vẫn chấm tại máy)
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyCTzgHqRLO1iHBNaGf5Ir2ApplKdSSvl6JUOWXVcCOdg145JnpgiWNnGXjlBhrLvo/exec";
+  </script>
+
+  <div class="max-w-6xl mx-auto p-4 md:p-6">
+    <!-- MÀN HÌNH CHỌN BÀI & NHẬP THÔNG TIN -->
+    <section id="lobby" class="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200 p-6 md:p-8 mt-6 shadow-sm">
+      <h1 class="text-2xl font-bold text-slate-900">Chọn bài kiểm tra Reading</h1>
+      <p class="text-sm text-slate-500 mt-1">Học sinh có thể làm bài nào trước cũng được; mỗi bài chấm điểm và lưu riêng.</p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
+        <input id="s-name" type="text" placeholder="Họ và tên *" class="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+        <input id="s-class" type="text" placeholder="Lớp (tùy chọn)" class="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+      </div>
+      <input id="s-email" type="email" placeholder="Email học sinh *" class="mt-3 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+      <p id="s-err" class="text-xs text-rose-600 mt-1 hidden">Vui lòng nhập Họ tên và Email hợp lệ.</p>
+
+      <div id="test-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6"></div>
+    </section>
+
+    <!-- MÀN HÌNH LÀM BÀI -->
+    <section id="exam" class="hidden space-y-4">
+      <header class="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="ex-title" class="font-bold text-slate-900"></h2>
+          <p id="ex-meta" class="text-xs text-slate-500"></p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div id="ex-timer" class="font-mono font-bold px-3 py-1.5 rounded-xl bg-amber-50 text-amber-700">00:00</div>
+          <button id="ex-submit" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2 rounded-xl cursor-pointer">Nộp bài này</button>
+        </div>
+      </header>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <article id="ex-passage" class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 max-h-[75vh] overflow-y-auto whitespace-pre-line text-sm"></article>
+        <div id="ex-questions" class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 max-h-[75vh] overflow-y-auto space-y-4"></div>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH ĐIỂM RIÊNG CỦA BÀI VỪA NỘP -->
+    <section id="result" class="hidden max-w-3xl mx-auto bg-white rounded-2xl border border-slate-200 p-6 md:p-8 space-y-4 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p id="res-test" class="text-xs font-semibold uppercase text-indigo-600"></p>
+          <h2 id="res-score" class="text-3xl font-extrabold text-slate-900 mt-1"></h2>
+          <p id="res-sync" class="text-xs text-slate-500 mt-1"></p>
+        </div>
+        <button id="back-lobby" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl cursor-pointer">
+          Về danh sách chọn bài khác
+        </button>
+      </div>
+      <div id="res-detail" class="space-y-2"></div>
+    </section>
+  </div>
+
+  <script>
+    // BƯỚC 4 (NỐI TIẾP DỮ LIỆU): Dán thêm passages & questions của Test 1 và Test 2 vào đây
+    const TESTS = {
+      test1: { id: "Test 1", name: "Reading Test 1", minutes: 80, totalQ: 60, maxScore: 60, passage: "Chưa gắn nội dung Test 1.", questions: [] },
+      test2: { id: "Test 2", name: "Reading Test 2", minutes: 80, totalQ: 60, maxScore: 60, passage: "Chưa gắn nội dung Test 2.", questions: [] },
+      test3: {
+        id: "Test 3", name: "Reading Test 3", minutes: 35, totalQ: 40, maxScore: 40,
+        passage: "Riverside Lantern Festival — Passage 1 & 2 (xem đề PDF đính kèm).",
+        questions: [
+          { num: 1, maxWords: 2, prompt: "Held on the first Saturday of (1)", answer: "February", accept: [] },
+          { num: 2, maxWords: 2, prompt: "Gates open at (2)", answer: "4 pm", accept: ["4 p.m.", "4.00 pm", "16:00", "four pm"] }
+        ]
+      }
+    };
+
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const norm = (s) => (s || "").trim().toLowerCase().replace(/\s+/g, " ");
+    const words = (s) => (s || "").trim().split(/\s+/).filter(Boolean).length;
+    const scoresByTest = {};
+    let current = null;
+
+    function getStudent() {
+      const name = document.getElementById("s-name").value.trim();
+      const cls = document.getElementById("s-class").value.trim();
+      const email = document.getElementById("s-email").value.trim();
+      const ok = Boolean(name) && emailRe.test(email);
+      document.getElementById("s-err").classList.toggle("hidden", ok);
+      return ok ? { name, cls, email } : null;
+    }
+
+    function renderLobby() {
+      const grid = document.getElementById("test-grid");
+      grid.innerHTML = "";
+      Object.entries(TESTS).forEach(([key, t]) => {
+        const done = scoresByTest[key];
+        const card = document.createElement("div");
+        card.className = "rounded-xl border border-slate-200 p-4 flex flex-col justify-between bg-slate-50";
+        card.innerHTML = `
+          <div>
+            <div class="font-bold text-slate-900">${t.name}</div>
+            <div class="text-xs text-slate-600 mt-1">${t.totalQ} câu • ${t.minutes} phút</div>
+            <div class="text-xs font-semibold mt-2 ${done ? "text-emerald-700" : "text-indigo-700"}">
+              ${done ? "Đã nộp: " + done : "Chưa làm"}
+            </div>
+          </div>
+          <button type="button" class="mt-4 w-full py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">
+            ${done ? "Làm lại bài này" : "Làm bài này"}
+          </button>`;
+        card.querySelector("button").onclick = () => {
+          const st = getStudent();
+          if (!st) return;
+          startTest(key, st);
+        };
+        grid.appendChild(card);
+      });
+    }
+    renderLobby();
+
+    function startTest(key, student) {
+      const t = TESTS[key];
+      current = { key, t, student, answers: {}, sec: t.minutes * 60, start: Date.now(), timer: null, submitted: false };
+      document.getElementById("lobby").classList.add("hidden");
+      document.getElementById("result").classList.add("hidden");
+      document.getElementById("exam").classList.remove("hidden");
+      document.getElementById("ex-title").textContent = `${t.name} (${t.minutes} phút / ${t.maxScore} điểm)`;
+      document.getElementById("ex-meta").textContent = `${student.name}${student.cls ? " • " + student.cls : ""} • ${student.email}`;
+      document.getElementById("ex-passage").textContent = t.passage;
+
+      const qBox = document.getElementById("ex-questions");
+      qBox.innerHTML = t.questions.length ? "" : "<p class='text-sm text-slate-500'>Chưa dán câu hỏi. Bạn có thể bấm Nộp bài này để kiểm tra luồng.</p>";
+      t.questions.forEach((q) => {
+        const div = document.createElement("div");
+        div.innerHTML = `<p class="text-sm font-semibold">Câu ${q.num}: ${q.prompt}</p><input class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />`;
+        div.querySelector("input").oninput = (e) => { current.answers[q.num] = e.target.value; };
+        qBox.appendChild(div);
+      });
+
+      clearInterval(current.timer);
+      const tick = () => {
+        const m = String(Math.floor(current.sec / 60)).padStart(2, "0");
+        const s = String(current.sec % 60).padStart(2, "0");
+        document.getElementById("ex-timer").textContent = `${m}:${s}`;
+        if (current.sec <= 0) { clearInterval(current.timer); submitTest(true); }
+        current.sec--;
+      };
+      tick();
+      current.timer = setInterval(tick, 1000);
+    }
+
+    document.getElementById("ex-submit").onclick = () => submitTest(false);
+
+    async function submitTest(auto) {
+      if (!current || current.submitted) return;
+      current.submitted = true;
+      clearInterval(current.timer);
+      const { key, t, student, answers, start } = current;
+
+      let correct = 0;
+      const details = t.questions.map((q) => {
+        const u = (answers[q.num] || "").trim();
+        const over = q.maxWords && words(u) > q.maxWords;
+        const ok = !over && [q.answer, ...(q.accept || [])].map(norm).includes(norm(u));
+        if (ok) correct++;
+        return { num: q.num, user: u, answer: q.answer, ok };
+      });
+
+      const scoreText = t.questions.length ? `${correct}/${t.questions.length}` : `0/${t.maxScore}`;
+      scoresByTest[key] = scoreText;
+
+      document.getElementById("exam").classList.add("hidden");
+      document.getElementById("result").classList.remove("hidden");
+      document.getElementById("res-test").textContent = `${t.name}${auto ? " (Hết giờ tự nộp)" : ""}`;
+      document.getElementById("res-score").textContent = `Điểm bài này: ${scoreText}`;
+      document.getElementById("res-detail").innerHTML = details.map((d) =>
+        `<div class="p-3 rounded-lg border ${d.ok ? "border-emerald-200 bg-emerald-50/40" : "border-rose-200 bg-rose-50/40"} text-sm">
+          <b>Câu ${d.num}:</b> ${d.ok ? "Đúng" : "Sai"} — Bạn ghi: <b>${d.user || "(trống)"}</b> • Đáp án: <b>${d.answer}</b>
+        </div>`
+      ).join("");
+
+      const syncEl = document.getElementById("res-sync");
+      if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("REPLACE_WITH")) {
+        syncEl.textContent = "Chưa gắn URL Apps Script (chưa gửi về Sheets/email).";
+        return;
+      }
+      try {
+        await fetch(APPS_SCRIPT_URL, {
+          method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ testId: t.id, name: student.name, class: student.cls, email: student.email, scoreText, durationSec: Math.round((Date.now() - start) / 1000), details })
+        });
+        syncEl.textContent = "Đã gửi điểm riêng của bài này kèm email về giáo viên.";
+      } catch (e) {
+        syncEl.textContent = "Lỗi gửi: " + e.message;
+      }
+    }
+
+    document.getElementById("back-lobby").onclick = () => {
+      document.getElementById("result").classList.add("hidden");
+      document.getElementById("lobby").classList.remove("hidden");
+      renderLobby();
+    };
+  </script>
+</body>
+</html>
